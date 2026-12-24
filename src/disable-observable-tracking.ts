@@ -12,5 +12,8 @@ export const disableObservableTracking = () => {
 
   state.enabled = false;
 
-  state.reactions.forEach((disposeReaction) => disposeReaction());
+  // A first pass still in progress must not register after a disable/enable cycle.
+  const active = state.reactions;
+  state.reactions = new Set();
+  active.forEach((disposeReaction) => disposeReaction());
 };
