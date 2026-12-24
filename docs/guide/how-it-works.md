@@ -4,10 +4,12 @@ SolidJS exposes `enableExternalSource(factory, untrack)` as the official hook fo
 
 ## Bridge overview
 
-1. `enableObservableTracking()` registers a factory that creates a MobX `Reaction` for each SolidJS computation.
+1. `enableObservableTracking()` registers a factory that tracks SolidJS computations with a MobX `Reaction`.
 2. The reaction’s `track` method runs the computation inside MobX’s tracking context.
 3. When a MobX observable changes, the reaction calls Solid’s `trigger`, so the computation re-evaluates.
-4. When a Solid scope is disposed, the MobX reaction is disposed as well.
+4. When a Solid scope is disposed, its subscribed reaction is disposed as well.
+
+A computation that reads only Solid signals can share an idle reaction with subsequent computations. After a successful first run with an empty MobX dependency list, the bridge clears the Solid callback and keeps at most one such reaction for reuse. A signal update still runs the computation under MobX tracking, so it can start observing a store later. If the MobX build hides the dependency list, the bridge keeps a dedicated reaction.
 
 ```
 MobX observable changes
