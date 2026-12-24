@@ -1,5 +1,11 @@
 # mobx-solid
 
+## 0.4.1
+
+### Patch Changes
+
+- [#11](https://github.com/js2me/mobx-solid/pull/11) [`0eed6da`](https://github.com/js2me/mobx-solid/commit/0eed6daffa89d265bbfd8eb697cfa5cc417d52ed) Thanks [@js2me](https://github.com/js2me)! - Reuse a single idle reaction across computations that read no MobX observables on their first run. Solid signal updates can still introduce MobX dependencies later.
+
 ## 0.4.0
 
 ### Minor Changes
