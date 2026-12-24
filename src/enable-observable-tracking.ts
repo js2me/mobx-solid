@@ -45,28 +45,36 @@ const externalSourceFactory = (
         spare = undefined;
         reaction.trigger = trigger;
       }
-      let result: unknown;
-      let completed = false;
       const current = reaction;
-      current.track(() => {
-        result = fn(value);
-        completed = true;
-      });
-      // Only recycle a first pass with no subscriptions. A later Solid update
-      // may take a different branch, so we must still track it. Some MobX
-      // builds mangle observing_, in which case keep the dedicated reaction.
-      if (pending && current === reaction) {
-        if (pending !== state.reactions) {
-          disposeReaction();
-        } else if (completed && current.observing_?.length === 0) {
-          current.trigger = undefined;
-          reaction = undefined;
-          spare = current;
-        } else {
-          pending.add(disposeReaction);
+      let result: unknown;
+      // MobX can swallow a callback error, so check both returns before reuse.
+      // If a build mangles observing_, keep the dedicated tracker.
+      let callbackCompleted = false;
+      let trackCompleted = false;
+      try {
+        current.track(() => {
+          result = fn(value);
+          callbackCompleted = true;
+        });
+        trackCompleted = true;
+        return result;
+      } finally {
+        // A rethrowing MobX error handler can leave dependencies bound.
+        if (pending && current === reaction) {
+          if (pending !== state.reactions) {
+            disposeReaction();
+          } else if (
+            trackCompleted && callbackCompleted &&
+            current.observing_ && current.observing_.length === 0
+          ) {
+            current.trigger = undefined;
+            reaction = undefined;
+            spare = current;
+          } else {
+            pending.add(disposeReaction);
+          }
         }
       }
-      return result;
     },
     dispose: disposeReaction,
   };
