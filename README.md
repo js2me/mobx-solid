@@ -8,6 +8,8 @@ Bridge MobX observables with SolidJS's compile-time reactivity — no proxy hack
 
 ---
 
+[Make a one-time donation on Boosty](https://boosty.to/js2me/donate)
+
 ## 📖 [Read docs →](https://js2me.github.io/mobx-solid)
 
 ---
