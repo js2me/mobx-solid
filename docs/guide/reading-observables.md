@@ -38,20 +38,32 @@ Read MobX observables:
 
 Do not read them once in the component body and reuse the snapshot later unless that is intentional.
 
-## Without global tracking
+## Migrating from `obs()` {#migrating-from-obs}
 
-:::danger Deprecated
-`obs()` is deprecated and will be removed in the first release. Prefer calling `enableObservableTracking()` at your app entry point.
-:::
+Version 0.5 removes `obs()`. Call [`enableObservableTracking()`](/api/enable-observable-tracking) once at the app entry point before rendering. Remove the `obs` import and read the observable in JSX.
 
-If you have not called `enableObservableTracking()`, use [`obs`](/api/obs) to turn a MobX expression into a Solid accessor:
+```diff
+ function Counter() {
+-  const count = obs(() => store.count);
+-  return <div>{count()}</div>;
++  return <div>{store.count}</div>;
+ }
+```
+
+If a consumer needs an accessor, pass `() => store.count`. To cache a derived value, use Solid's `createMemo` inside the component.
 
 ```tsx
-const count = obs(() => store.count);
+import { createMemo } from "solid-js";
 
 function Counter() {
-  return <div>{count()}</div>;
+  const doubled = createMemo(() => store.count * 2);
+  return <div>{doubled()}</div>;
 }
 ```
 
-When global tracking is already enabled, you usually do not need `obs` — read observables directly in JSX and Solid computations.
+By default, `createMemo` skips updates when the result stays equal. If you relied on `obs()` notifying consumers on every re-evaluation, set `equals` to `false`.
+
+| Solid version | Memo that notifies on every re-evaluation |
+| --- | --- |
+| 1.x | `createMemo(read, undefined, { equals: false })` |
+| 2.x | `createMemo(read, { equals: false })` |

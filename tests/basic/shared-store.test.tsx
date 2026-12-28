@@ -7,10 +7,9 @@ import {
 } from "mobx";
 import { render, cleanup } from "@solidjs/testing-library";
 import { enableObservableTracking } from "../../src/enable-observable-tracking";
-import { obs } from "../../src/obs";
 import { observerCount } from "./helpers";
 
-describe("obs() accessor shared across components", () => {
+describe("MobX state shared across components", () => {
   beforeEach(() => {
     enableObservableTracking();
   });
@@ -27,51 +26,37 @@ describe("obs() accessor shared across components", () => {
     onBecomeObserved(store, "x", () => { observed++; });
     onBecomeUnobserved(store, "x", () => { unobserved++; });
 
-    const CompA = () => {
-      const x = obs(() => store.x);
-      return <span data-testid="a">{x()}</span>;
-    };
+    const CompA = () => <span data-testid="a">{store.x}</span>;
 
-    const CompB = () => {
-      const x = obs(() => store.x);
-      return <span data-testid="b">{x()}</span>;
-    };
+    const CompB = () => <span data-testid="b">{store.x}</span>;
 
     const { unmount: unmountA } = render(() => <CompA />);
     const { getByTestId: getByB, unmount: unmountB } = render(() => <CompB />);
 
-    // Each component has its own obs() autorun — total 2 observers
+    expect(observed).toBe(1);
     expect(observerCount(store, "x")).toBe(2);
 
-    // Unmount CompA — only its autorun is disposed
+    // Unmount CompA — only its reaction is disposed
     unmountA();
     expect(observerCount(store, "x")).toBe(1);
 
-    // CompB still works — mutation propagates to its accessor
+    // CompB still works — mutation propagates to its JSX
     action(() => { store.x = 42; })();
     expect(getByB("b").textContent).toBe("42");
     expect(observerCount(store, "x")).toBe(1);
 
-    // Unmount CompB — last autorun disposed, no observers left
+    // Unmount CompB — last reaction disposed, no observers left
     unmountB();
+    expect(unobserved).toBe(1);
     expect(observerCount(store, "x")).toBe(0);
   });
 
   it("three components — unmount middle one, remaining two stay reactive", () => {
     const store = observable({ x: 0 });
 
-    const Comp1 = () => {
-      const x = obs(() => store.x);
-      return <span data-testid="c1">{x()}</span>;
-    };
-    const Comp2 = () => {
-      const x = obs(() => store.x);
-      return <span data-testid="c2">{x()}</span>;
-    };
-    const Comp3 = () => {
-      const x = obs(() => store.x);
-      return <span data-testid="c3">{x()}</span>;
-    };
+    const Comp1 = () => <span data-testid="c1">{store.x}</span>;
+    const Comp2 = () => <span data-testid="c2">{store.x}</span>;
+    const Comp3 = () => <span data-testid="c3">{store.x}</span>;
 
     const r1 = render(() => <Comp1 />);
     const r2 = render(() => <Comp2 />);
@@ -98,15 +83,9 @@ describe("obs() accessor shared across components", () => {
   it("each component cleanup is independent — no cross-disposal", () => {
     const store = observable({ x: 10, y: 20 });
 
-    const CompA = () => {
-      const x = obs(() => store.x);
-      return <span data-testid="a">{x()}</span>;
-    };
+    const CompA = () => <span data-testid="a">{store.x}</span>;
 
-    const CompB = () => {
-      const y = obs(() => store.y);
-      return <span data-testid="b">{y()}</span>;
-    };
+    const CompB = () => <span data-testid="b">{store.y}</span>;
 
     const rA = render(() => <CompA />);
     const rB = render(() => <CompB />);
@@ -114,7 +93,7 @@ describe("obs() accessor shared across components", () => {
     expect(observerCount(store, "x")).toBe(1);
     expect(observerCount(store, "y")).toBe(1);
 
-    // Unmount CompA — only x autorun disposed, y autorun untouched
+    // Unmount CompA — only x reaction disposed, y reaction untouched
     rA.unmount();
     expect(observerCount(store, "x")).toBe(0);
     expect(observerCount(store, "y")).toBe(1);
@@ -131,7 +110,7 @@ describe("obs() accessor shared across components", () => {
     expect(observerCount(store, "y")).toBe(0);
   });
 
-  it("onBecomeObserved/onBecomeUnobserved fire correctly with shared accessor", () => {
+  it("onBecomeObserved/onBecomeUnobserved fire correctly with a shared observable", () => {
     const store = observable({ x: 0 });
     let observed = 0;
     let unobserved = 0;
@@ -139,10 +118,7 @@ describe("obs() accessor shared across components", () => {
     onBecomeObserved(store, "x", () => { observed++; });
     onBecomeUnobserved(store, "x", () => { unobserved++; });
 
-    const Comp = () => {
-      const x = obs(() => store.x);
-      return <span data-testid="v">{x()}</span>;
-    };
+    const Comp = () => <span data-testid="v">{store.x}</span>;
 
     const r1 = render(() => <Comp />);
     const r2 = render(() => <Comp />);
@@ -164,23 +140,14 @@ describe("obs() accessor shared across components", () => {
     expect(observed).toBe(1);
   });
 
-  it("shared accessor with different getters — each component tracks different properties", () => {
+  it("each component tracks its own properties", () => {
     const store = observable({ a: 1, b: 2, c: 3 });
 
-    const CompA = () => {
-      const val = obs(() => store.a);
-      return <span data-testid="a">{val()}</span>;
-    };
+    const CompA = () => <span data-testid="a">{store.a}</span>;
 
-    const CompB = () => {
-      const val = obs(() => store.b);
-      return <span data-testid="b">{val()}</span>;
-    };
+    const CompB = () => <span data-testid="b">{store.b}</span>;
 
-    const CompC = () => {
-      const val = obs(() => store.c);
-      return <span data-testid="c">{val()}</span>;
-    };
+    const CompC = () => <span data-testid="c">{store.c}</span>;
 
     const rA = render(() => <CompA />);
     const rB = render(() => <CompB />);
@@ -209,13 +176,10 @@ describe("obs() accessor shared across components", () => {
     expect(observerCount(store, "c")).toBe(0);
   });
 
-  it("re-mount after full unmount — fresh autoruns, no stale state", () => {
+  it("re-mount after full unmount — fresh reactions, no stale state", () => {
     const store = observable({ x: 1 });
 
-    const Comp = () => {
-      const x = obs(() => store.x);
-      return <span data-testid="v">{x()}</span>;
-    };
+    const Comp = () => <span data-testid="v">{store.x}</span>;
 
     // First mount
     const r1 = render(() => <Comp />);

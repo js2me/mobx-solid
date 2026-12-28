@@ -10,7 +10,6 @@ export default defineConfig({
     include: ["tests/**/*.test.{ts,tsx}"],
     exclude: [
       "tests/basic/ssr*.test.tsx",
-      "tests/scenarios/obs-without-global-tracking.test.tsx",
       "tests/scenarios/real-hydration.test.tsx",
       "tests/solid-2/**/*.test.ts",
     ],

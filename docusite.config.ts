@@ -49,7 +49,6 @@ export default defineConfig({
             text: "disableObservableTracking",
             link: "/api/disable-observable-tracking",
           },
-          { text: "obs", link: "/api/obs" },
         ],
       },
     ],

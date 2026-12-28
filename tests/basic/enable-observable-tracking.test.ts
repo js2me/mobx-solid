@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { observable, action, computed, onBecomeObserved, onBecomeUnobserved } from "mobx";
-import { createRoot, createSignal, createEffect, createMemo, createRenderEffect, createComputed, onCleanup } from "solid-js";
+import { observable, action, onBecomeUnobserved } from "mobx";
+import { createRoot, createEffect, createMemo, createRenderEffect, createComputed } from "solid-js";
 import { enableObservableTracking } from "../../src/enable-observable-tracking";
-import { obs } from "../../src/obs";
-import { observerCount } from "./helpers";
+import { observerCount, withRoot } from "./helpers";
 
 describe("enableObservableTracking", () => {
   beforeEach(() => {
@@ -72,6 +71,21 @@ describe("enableObservableTracking", () => {
 
       action(() => { store.count = 10; })();
       expect(memo!()).toBe(20);
+    });
+
+    it("tracks a boxed callback without invoking it and stops on disposal", () => {
+      const first = () => "first";
+      const second = () => "second";
+      const callback = observable.box<() => string>(first, { deep: false });
+      const { result: read, dispose } = withRoot(() => createMemo(() => callback.get()));
+
+      expect(read()).toBe(first);
+      action(() => callback.set(second))();
+      expect(read()).toBe(second);
+
+      dispose();
+      action(() => callback.set(first))();
+      expect(read()).toBe(second);
     });
 
     it("createMemo re-evaluates when MobX observable changes", () => {
@@ -399,36 +413,6 @@ describe("enableObservableTracking", () => {
       })();
 
       expect(values).toEqual(["0,0", "1,2"]);
-    });
-  });
-
-  describe("action batching with obs()", () => {
-    it("multiple changes in a single action trigger one update via obs()", () => {
-      const store = observable({ x: 0, y: 0 });
-
-      let accessorX!: () => number;
-      let accessorY!: () => number;
-      const xValues: number[] = [];
-      const yValues: number[] = [];
-
-      createRoot((d) => {
-        accessorX = obs(() => store.x);
-        accessorY = obs(() => store.y);
-        createEffect(() => { xValues.push(accessorX()); });
-        createEffect(() => { yValues.push(accessorY()); });
-        return d;
-      });
-
-      expect(xValues).toEqual([0]);
-      expect(yValues).toEqual([0]);
-
-      action(() => {
-        store.x = 10;
-        store.y = 20;
-      })();
-
-      expect(xValues).toEqual([0, 10]);
-      expect(yValues).toEqual([0, 20]);
     });
   });
 

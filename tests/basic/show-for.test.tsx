@@ -5,13 +5,12 @@ import {
   onBecomeObserved,
   onBecomeUnobserved,
 } from "mobx";
-import { Show, For, createSignal } from "solid-js";
+import { Show, For, createMemo, createSignal } from "solid-js";
 import { render, cleanup } from "@solidjs/testing-library";
 import { enableObservableTracking } from "../../src/enable-observable-tracking";
-import { obs } from "../../src/obs";
 import { observerCount } from "./helpers";
 
-describe("obs() inside Solid <Show> and <For>", () => {
+describe("MobX observables inside Solid control flow", () => {
   beforeEach(() => {
     enableObservableTracking();
   });
@@ -20,19 +19,15 @@ describe("obs() inside Solid <Show> and <For>", () => {
     cleanup();
   });
 
-  describe("<Show when={obs(...)}>", () => {
-    it("Show toggles when obs() accessor value changes", () => {
+  describe("<Show>", () => {
+    it("toggles when an observable changes", () => {
       const store = observable({ visible: true, label: "Hello" });
 
-      const View = () => {
-        const visible = obs(() => store.visible);
-        const label = obs(() => store.label);
-        return (
-          <Show when={visible()}>
-            <span data-testid="label">{label()}</span>
-          </Show>
-        );
-      };
+      const View = () => (
+        <Show when={store.visible}>
+          <span data-testid="label">{store.label}</span>
+        </Show>
+      );
 
       const { getByTestId, queryByTestId } = render(() => <View />);
       expect(getByTestId("label").textContent).toBe("Hello");
@@ -46,7 +41,7 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(getByTestId("label").textContent).toBe("Hello");
     });
 
-    it("Show when={obs()} — obs() inside Show content is disposed on hide, recreated on show", () => {
+    it("releases child subscriptions on hide and recreates them on show", () => {
       const store = observable({ count: 0 });
       const [manualVisible, setManualVisible] = createSignal(true);
       let observed = 0;
@@ -55,12 +50,7 @@ describe("obs() inside Solid <Show> and <For>", () => {
       onBecomeObserved(store, "count", () => { observed++; });
       onBecomeUnobserved(store, "count", () => { unobserved++; });
 
-      // obs() is inside the Show content (child component), not in the parent scope.
-      // When Show hides, the child component is disposed → obs() autorun is disposed.
-      const Counter = () => {
-        const count = obs(() => store.count);
-        return <span data-testid="v">{count()}</span>;
-      };
+      const Counter = () => <span data-testid="v">{store.count}</span>;
 
       const View = () => (
         <Show when={manualVisible()}>
@@ -70,14 +60,13 @@ describe("obs() inside Solid <Show> and <For>", () => {
 
       render(() => <View />);
 
+      expect(observed).toBe(1);
       expect(observerCount(store, "count")).toBe(1);
 
-      // Toggle Show off — Counter is disposed, its obs() autorun disposed
       setManualVisible(false);
       expect(observerCount(store, "count")).toBe(0);
       expect(unobserved).toBeGreaterThanOrEqual(1);
 
-      // Toggle Show back on — Counter re-created, new obs() autorun
       setManualVisible(true);
       expect(observerCount(store, "count")).toBe(1);
 
@@ -86,18 +75,14 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(observerCount(store, "count")).toBe(0);
     });
 
-    it("Show when={obs()} — obs() in parent scope survives Show toggle, disposes on View unmount", () => {
+    it("keeps a parent memo active when the child is hidden", () => {
       const store = observable({ visible: true, count: 0 });
       const [manualVisible, setManualVisible] = createSignal(true);
 
-      const Counter = () => {
-        const count = obs(() => store.count);
-        return <span data-testid="v">{count()}</span>;
-      };
+      const Counter = () => <span data-testid="v">{store.count}</span>;
 
-      // obs() for visible is in View (parent) scope — persists across Show toggle
       const View = () => {
-        const visible = obs(() => store.visible);
+        const visible = createMemo(() => store.visible);
         return (
           <Show when={manualVisible() && visible()}>
             <Counter />
@@ -107,13 +92,11 @@ describe("obs() inside Solid <Show> and <For>", () => {
 
       const { unmount } = render(() => <View />);
 
-      // Parent-level obs() for visible + Counter-level obs() for count
       expect(observerCount(store, "visible")).toBe(1);
       expect(observerCount(store, "count")).toBe(1);
 
-      // Toggle Show off via Solid signal — only Counter-level obs() disposed
       setManualVisible(false);
-      expect(observerCount(store, "visible")).toBe(1); // parent's obs() survives
+      expect(observerCount(store, "visible")).toBe(1);
       expect(observerCount(store, "count")).toBe(0);   // inside Show → disposed
 
       // Toggle Show back on
@@ -121,31 +104,26 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(observerCount(store, "visible")).toBe(1);
       expect(observerCount(store, "count")).toBe(1);
 
-      // Unmount View — all obs() disposed including parent-level
       unmount();
       expect(observerCount(store, "visible")).toBe(0);
       expect(observerCount(store, "count")).toBe(0);
     });
 
-    it("Show when={obs()} with nested obs() — child obs() cleaned up, parent obs() persists", () => {
+    it("disposes nested subscriptions while keeping the parent memo", () => {
       const store = observable({
         show: true,
         user: { name: "Alice", age: 30 },
       });
       const [toggle, setToggle] = createSignal(true);
 
-      const Nested = () => {
-        const name = obs(() => store.user.name);
-        const age = obs(() => store.user.age);
-        return (
-          <span data-testid="user">
-            {name()}:{age()}
-          </span>
-        );
-      };
+      const Nested = () => (
+        <span data-testid="user">
+          {store.user.name}:{store.user.age}
+        </span>
+      );
 
       const View = () => {
-        const show = obs(() => store.show);
+        const show = createMemo(() => store.show);
         return (
           <Show when={toggle() && show()}>
             <Nested />
@@ -159,13 +137,11 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(observerCount(store.user, "name")).toBe(1); // inside Show
       expect(observerCount(store.user, "age")).toBe(1); // inside Show
 
-      // Hide via Solid signal — Nested's obs() disposed, View's obs() for show persists
       setToggle(false);
       expect(observerCount(store, "show")).toBe(1); // parent-level survives
       expect(observerCount(store.user, "name")).toBe(0); // inside Show → disposed
       expect(observerCount(store.user, "age")).toBe(0); // inside Show → disposed
 
-      // Show again — Nested re-creates its obs()
       setToggle(true);
       expect(observerCount(store, "show")).toBe(1);
       expect(observerCount(store.user, "name")).toBe(1);
@@ -178,17 +154,14 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(observerCount(store.user, "age")).toBe(0);
     });
 
-    it("Show when={obs()} — show condition itself is reactive via obs()", () => {
+    it("reads the current content after toggling the fallback", () => {
       const store = observable({ visible: true, content: "visible content" });
 
-      const View = () => {
-        const visible = obs(() => store.visible);
-        return (
-          <Show when={visible()} fallback={<span data-testid="fallback">hidden</span>}>
-            <span data-testid="content">{store.content}</span>
-          </Show>
-        );
-      };
+      const View = () => (
+        <Show when={store.visible} fallback={<span data-testid="fallback">hidden</span>}>
+          <span data-testid="content">{store.content}</span>
+        </Show>
+      );
 
       const { getByTestId, queryByTestId } = render(() => <View />);
       expect(getByTestId("content").textContent).toBe("visible content");
@@ -208,8 +181,8 @@ describe("obs() inside Solid <Show> and <For>", () => {
     });
   });
 
-  describe("<For each={obs(...)}>", () => {
-    it("For renders list from obs() accessor and updates on mutation", () => {
+  describe("<For>", () => {
+    it("updates the list on in-place mutations", () => {
       const store = observable({
         items: [
           { id: 1, label: "A" },
@@ -222,16 +195,13 @@ describe("obs() inside Solid <Show> and <For>", () => {
         <li data-testid={`item-${props.item.id}`}>{props.item.label}</li>
       );
 
-      const List = () => {
-        const items = obs(() => store.items);
-        return (
-          <ul>
-            <For each={items()}>
-              {(item) => <Item item={item} />}
-            </For>
-          </ul>
-        );
-      };
+      const List = () => (
+        <ul>
+          <For each={store.items}>
+            {(item) => <Item item={item} />}
+          </For>
+        </ul>
+      );
 
       const { getByTestId, queryByTestId } = render(() => <List />);
       expect(getByTestId("item-1").textContent).toBe("A");
@@ -249,7 +219,7 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(getByTestId("item-4").textContent).toBe("D");
     });
 
-    it("For each={obs()} — cleanup when items are removed", () => {
+    it("releases item subscriptions on removal", () => {
       const store = observable({
         items: [
           { id: 1, value: 10 },
@@ -263,31 +233,25 @@ describe("obs() inside Solid <Show> and <For>", () => {
       onBecomeObserved(store, "items", () => { observed++; });
       onBecomeUnobserved(store, "items", () => { unobserved++; });
 
-      const Item = (props: { item: { id: number; value: number } }) => {
-        const value = obs(() => props.item.value);
-        return <li data-testid={`val-${props.item.id}`}>{value()}</li>;
-      };
+      const Item = (props: { item: { id: number; value: number } }) =>
+        <li data-testid={`val-${props.item.id}`}>{props.item.value}</li>;
 
-      const List = () => {
-        const items = obs(() => store.items);
-        return (
-          <ul data-testid="list">
-            <For each={items()}>
-              {(item) => <Item item={item} />}
-            </For>
-          </ul>
-        );
-      };
+      const List = () => (
+        <ul data-testid="list">
+          <For each={store.items}>
+            {(item) => <Item item={item} />}
+          </For>
+        </ul>
+      );
 
       const { unmount } = render(() => <List />);
 
-      // obs() for items array + obs() for each item's value
+      expect(observed).toBe(1);
       expect(observerCount(store, "items")).toBe(1);
       expect(observerCount(store.items[0], "value")).toBe(1);
       expect(observerCount(store.items[1], "value")).toBe(1);
       expect(observerCount(store.items[2], "value")).toBe(1);
 
-      // Remove middle item — its obs() autorun is disposed by For's cleanup
       const removedItem = store.items[1];
       action(() => { store.items.splice(1, 1); })();
       // Removed item no longer observed
@@ -296,12 +260,12 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(observerCount(store.items[0], "value")).toBe(1);
       expect(observerCount(store.items[1], "value")).toBe(1);
 
-      // Unmount the entire list — all autoruns disposed
       unmount();
+      expect(unobserved).toBe(1);
       expect(observerCount(store, "items")).toBe(0);
     });
 
-    it("For each={obs()} — item-level obs() updates independently", () => {
+    it("updates each item independently", () => {
       const store = observable({
         items: [
           { id: 1, count: 0 },
@@ -309,21 +273,16 @@ describe("obs() inside Solid <Show> and <For>", () => {
         ],
       });
 
-      const Item = (props: { item: { id: number; count: number } }) => {
-        const count = obs(() => props.item.count);
-        return <span data-testid={`cnt-${props.item.id}`}>{count()}</span>;
-      };
+      const Item = (props: { item: { id: number; count: number } }) =>
+        <span data-testid={`cnt-${props.item.id}`}>{props.item.count}</span>;
 
-      const List = () => {
-        const items = obs(() => store.items);
-        return (
-          <div>
-            <For each={items()}>
-              {(item) => <Item item={item} />}
-            </For>
-          </div>
-        );
-      };
+      const List = () => (
+        <div>
+          <For each={store.items}>
+            {(item) => <Item item={item} />}
+          </For>
+        </div>
+      );
 
       const { getByTestId } = render(() => <List />);
       expect(getByTestId("cnt-1").textContent).toBe("0");
@@ -340,7 +299,7 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(getByTestId("cnt-2").textContent).toBe("10");
     });
 
-    it("For each={obs()} + Show when={obs()} — child obs() disposed on Show hide", () => {
+    it("disposes the list and items when Show hides them", () => {
       const store = observable({
         visible: true,
         items: [
@@ -350,24 +309,19 @@ describe("obs() inside Solid <Show> and <For>", () => {
       });
       const [toggle, setToggle] = createSignal(true);
 
-      const Item = (props: { item: { id: number; label: string } }) => {
-        const label = obs(() => props.item.label);
-        return <li data-testid={`lbl-${props.item.id}`}>{label()}</li>;
-      };
+      const Item = (props: { item: { id: number; label: string } }) =>
+        <li data-testid={`lbl-${props.item.id}`}>{props.item.label}</li>;
 
-      const List = () => {
-        const items = obs(() => store.items);
-        return (
-          <ul>
-            <For each={items()}>
-              {(item) => <Item item={item} />}
-            </For>
-          </ul>
-        );
-      };
+      const List = () => (
+        <ul>
+          <For each={store.items}>
+            {(item) => <Item item={item} />}
+          </For>
+        </ul>
+      );
 
       const View = () => {
-        const visible = obs(() => store.visible);
+        const visible = createMemo(() => store.visible);
         return (
           <Show when={toggle() && visible()}>
             <List />
@@ -377,13 +331,11 @@ describe("obs() inside Solid <Show> and <For>", () => {
 
       const { unmount } = render(() => <View />);
 
-      // Parent: obs() for visible (1). List: obs() for items (1). Items: obs() for label (2)
       expect(observerCount(store, "visible")).toBe(1);
       expect(observerCount(store, "items")).toBe(1);
       expect(observerCount(store.items[0], "label")).toBe(1);
       expect(observerCount(store.items[1], "label")).toBe(1);
 
-      // Hide via Show toggle — List and Items disposed, View's obs() for visible persists
       setToggle(false);
       expect(observerCount(store, "visible")).toBe(1); // parent persists
       expect(observerCount(store, "items")).toBe(0); // inside Show → disposed
@@ -403,38 +355,28 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(observerCount(store, "items")).toBe(0);
     });
 
-    it("For each={obs()} with Show fallback — list content disposes, fallback shows", () => {
+    it("replaces the list with a fallback and releases its subscriptions", () => {
       const store = observable({
         items: [{ id: 1, label: "X" }],
         showList: true,
       });
 
-      const Item = (props: { item: { id: number; label: string } }) => {
-        const label = obs(() => props.item.label);
-        return <li data-testid={`lbl-${props.item.id}`}>{label()}</li>;
-      };
+      const Item = (props: { item: { id: number; label: string } }) =>
+        <li data-testid={`lbl-${props.item.id}`}>{props.item.label}</li>;
 
-      // ListContent is a separate component inside Show —
-      // its obs() for items is disposed when Show hides
-      const ListContent = () => {
-        const items = obs(() => store.items);
-        return (
-          <ul>
-            <For each={items()}>
-              {(item) => <Item item={item} />}
-            </For>
-          </ul>
-        );
-      };
+      const ListContent = () => (
+        <ul>
+          <For each={store.items}>
+            {(item) => <Item item={item} />}
+          </For>
+        </ul>
+      );
 
-      const View = () => {
-        const showList = obs(() => store.showList);
-        return (
-          <Show when={showList()} fallback={<span data-testid="empty">No items</span>}>
-            <ListContent />
-          </Show>
-        );
-      };
+      const View = () => (
+        <Show when={store.showList} fallback={<span data-testid="empty">No items</span>}>
+          <ListContent />
+        </Show>
+      );
 
       const { getByTestId, queryByTestId, unmount } = render(() => <View />);
 
@@ -443,8 +385,6 @@ describe("obs() inside Solid <Show> and <For>", () => {
       expect(observerCount(store, "items")).toBe(1);
 
       // Toggle Show off via MobX mutation
-      // Parent-level obs() for showList persists.
-      // ListContent (inside Show) is disposed → its obs() for items + Item obs() for label disposed
       action(() => { store.showList = false; })();
       expect(queryByTestId("lbl-1")).toBeNull();
       expect(getByTestId("empty").textContent).toBe("No items");

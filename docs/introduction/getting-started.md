@@ -59,9 +59,8 @@ render(() => <Counter />, document.getElementById("app")!);
 | --- | --- |
 | Track MobX everywhere in Solid (recommended) | [`enableObservableTracking()`](/api/enable-observable-tracking) |
 | Turn the bridge off (SSR cleanup, tests) | [`disableObservableTracking()`](/api/disable-observable-tracking) |
-| ~~Bridge one expression to a Solid accessor~~ (deprecated) | [`obs(getter)`](/api/obs) |
 
-Most apps only need `enableObservableTracking()`. `obs()` is deprecated and will be removed in the next major version — use `enableObservableTracking()` instead.
+Upgrading from 0.4? See [Migrating from `obs()`](/guide/reading-observables#migrating-from-obs).
 
 ## Next steps
 

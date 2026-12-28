@@ -3,23 +3,8 @@ import { observable, action, onBecomeObserved, onBecomeUnobserved } from "mobx";
 import { renderToString } from "solid-js/web";
 import { createMemo, createEffect } from "solid-js";
 import { enableObservableTracking } from "../../src/enable-observable-tracking";
-import { obs } from "../../src/obs";
 import { observerCount } from "./helpers";
 
-/**
- * SSR bridge safety — both EOT and obs() are leak-free.
- *
- * In SSR (renderToString), SolidJS does not create persistent reactive
- * computations for JSX expressions, createMemo, createEffect, etc. The
- * EOT factory (enableObservableTracking) may be called during initial
- * evaluation, but any MobX Reactions are immediately discarded because
- * Solid doesn't maintain the reactive graph after renderToString.
- *
- * obs() also skips creating a MobX reaction in SSR entirely. It detects
- * the SSR environment (typeof window === "undefined") and returns a
- * static signal with the getter's initial value. No zombie reaction,
- * no leak — fully consistent with EOT behavior.
- */
 describe("SSR — createMemo / createEffect with MobX observables", () => {
   beforeEach(() => {
     enableObservableTracking();
@@ -73,7 +58,6 @@ describe("SSR — createMemo / createEffect with MobX observables", () => {
       // In SSR mode, SolidJS does NOT create persistent reactive computations
       // for createMemo. The EOT factory is not invoked (or invoked and immediately
       // discarded), so no MobX Reaction persists after renderToString.
-      // This is DIFFERENT from obs() which always creates a persistent autorun.
       expect(observed).toBe(0);
       expect(unobserved).toBe(0);
       expect(observerCount(store, "count")).toBe(0);
@@ -174,71 +158,6 @@ describe("SSR — createMemo / createEffect with MobX observables", () => {
       // Mutations after SSR do NOT trigger the effect — no zombie
       action(() => { store.count = 1; })();
       expect(sideEffectRuns).toBe(runsAfterSSR);
-      expect(observerCount(store, "count")).toBe(0);
-    });
-  });
-
-  describe("EOT primitives vs obs() — both are safe in SSR", () => {
-    it("EOT createMemo is safe in SSR; obs() is also safe (no leak)", () => {
-      const storeMemo = observable({ count: 0 });
-      const storeObs = observable({ count: 0 });
-
-      const MemoComponent = () => {
-        const doubled = createMemo(() => storeMemo.count * 2);
-        return <span>{doubled()}</span>;
-      };
-
-      const ObsComponent = () => {
-        const count = obs(() => storeObs.count);
-        return <span>{count()}</span>;
-      };
-
-      renderToString(() => <MemoComponent />);
-      renderToString(() => <ObsComponent />);
-
-      // createMemo via EOT — no persistent MobX Reaction
-      expect(observerCount(storeMemo, "count")).toBe(0);
-
-      // obs() — now also safe in SSR (reaction is skipped)
-      expect(observerCount(storeObs, "count")).toBe(0);
-    });
-
-    it("EOT JSX and obs() both leave no observers in SSR", () => {
-      const store = observable({ x: 10, y: 20 });
-
-      const View = () => {
-        const x = obs(() => store.x);
-        return (
-          <span>
-            {x()}:{store.y}
-          </span>
-        );
-      };
-
-      renderToString(() => <View />);
-
-      // obs() skips reaction in SSR → no observer on store.x
-      expect(observerCount(store, "x")).toBe(0);
-      // JSX direct read via EOT → no persistent observer on store.y
-      expect(observerCount(store, "y")).toBe(0);
-    });
-
-    it("createMemo + obs() on same store property — neither leaks in SSR", () => {
-      const store = observable({ count: 0 });
-
-      const Component = () => {
-        const memoDoubled = createMemo(() => store.count * 2);
-        const obsCount = obs(() => store.count);
-        return (
-          <span>
-            {memoDoubled()}:{obsCount()}
-          </span>
-        );
-      };
-
-      renderToString(() => <Component />);
-
-      // Both createMemo and obs() are safe in SSR — no observers persist
       expect(observerCount(store, "count")).toBe(0);
     });
   });

@@ -4,7 +4,7 @@ MobX bindings for [SolidJS](https://www.solidjs.com/) — reactive state managem
 
 Bridge MobX observables with SolidJS's compile-time reactivity — no proxy hacks, no double tracking.
 
-**~0.79 kB gzip** · Zero config · TypeScript-first · SSR-ready
+**~0.65 kB gzip** · Zero config · TypeScript-first · SSR-ready
 
 ---
 
@@ -23,7 +23,7 @@ Bridge MobX observables with SolidJS's compile-time reactivity — no proxy hack
 | Zero boilerplate | No `observer()` HOC, no `useSyncExternalStore` — just write components |
 | SSR support | Works with SolidJS server-side rendering out of the box |
 | TypeScript-first | Full type safety with zero `any` escapes |
-| Tiny footprint | ~0.79 kB gzip |
+| Tiny footprint | ~0.65 kB gzip |
 
 ---
 
@@ -87,9 +87,8 @@ mobx-solid hooks into MobX's internal reaction tracking and translates observabl
 |---|---|
 | `enableObservableTracking()` | Enable the MobX → SolidJS reactivity bridge |
 | `disableObservableTracking()` | Disable the bridge and dispose live reactions (SSR cleanup, tests) |
-| `observable` | MobX observable — works with SolidJS components automatically |
-| `computed` | MobX computed — auto-tracked by SolidJS |
-| `action` | MobX action — batch mutations for optimal DOM updates |
+
+Import `observable`, `computed` and `action` from `mobx`. If you used `obs()` before 0.5, see the [migration guide](https://js2me.github.io/mobx-solid/guide/reading-observables#migrating-from-obs).
 
 ---
 

@@ -5,10 +5,9 @@ import {
   onBecomeObserved,
   onBecomeUnobserved,
 } from "mobx";
-import { Show, createSignal } from "solid-js";
+import { Show, createMemo, createSignal } from "solid-js";
 import { render, cleanup } from "@solidjs/testing-library";
 import { enableObservableTracking } from "../../src/enable-observable-tracking";
-import { obs } from "../../src/obs";
 import { observerCount } from "./helpers";
 
 describe("memory / component disposal", () => {
@@ -127,127 +126,13 @@ describe("memory / component disposal", () => {
     });
   });
 
-  describe("obs", () => {
-    it("autorun is disposed on unmount", () => {
-      const store = observable({ count: 0 });
-      let unobserved = 0;
-      onBecomeUnobserved(store, "count", () => {
-        unobserved++;
-      });
-
-      const View = () => {
-        const count = obs(() => store.count);
-        return <span data-testid="count">{count()}</span>;
-      };
-
-      const { unmount, getByTestId } = render(() => <View />);
-      expect(getByTestId("count").textContent).toBe("0");
-      expect(observerCount(store, "count")).toBe(1);
-
-      unmount();
-      expect(observerCount(store, "count")).toBe(0);
-      expect(unobserved).toBe(1);
-
-      action(() => {
-        store.count = 99;
-      })();
-      expect(observerCount(store, "count")).toBe(0);
-    });
-
-    it("Show toggling disposes and recreates autorun without leak", () => {
-      const store = observable({ count: 0 });
-      const [visible, setVisible] = createSignal(true);
-      let unobserved = 0;
-      onBecomeUnobserved(store, "count", () => {
-        unobserved++;
-      });
-
-      const View = () => {
-        const count = obs(() => store.count);
-        return <span>{count()}</span>;
-      };
-
-      render(() => (
-        <Show when={visible()}>
-          <View />
-        </Show>
-      ));
-
-      expect(observerCount(store, "count")).toBe(1);
-
-      setVisible(false);
-      expect(observerCount(store, "count")).toBe(0);
-      expect(unobserved).toBe(1);
-
-      setVisible(true);
-      expect(observerCount(store, "count")).toBe(1);
-
-      setVisible(false);
-      expect(observerCount(store, "count")).toBe(0);
-      expect(unobserved).toBe(2);
-    });
-
-    it("mount/unmount cycles do not leak autoruns", () => {
-      const store = observable({ count: 0 });
-      let observed = 0;
-      let unobserved = 0;
-      onBecomeObserved(store, "count", () => {
-        observed++;
-      });
-      onBecomeUnobserved(store, "count", () => {
-        unobserved++;
-      });
-
-      const View = () => {
-        const count = obs(() => store.count);
-        return <span>{count()}</span>;
-      };
-
-      const CYCLES = 50;
-      for (let i = 0; i < CYCLES; i++) {
-        const { unmount } = render(() => <View />);
-        expect(observerCount(store, "count")).toBe(1);
-        unmount();
-        expect(observerCount(store, "count")).toBe(0);
-      }
-
-      expect(observed).toBe(CYCLES);
-      expect(unobserved).toBe(CYCLES);
-    });
-
-    it("multiple obs in one component all clean up", () => {
-      const store = observable({ a: 1, b: 2, c: 3 });
-
-      const View = () => {
-        const a = obs(() => store.a);
-        const b = obs(() => store.b);
-        const c = obs(() => store.c);
-        return (
-          <span>
-            {a()}+{b()}+{c()}
-          </span>
-        );
-      };
-
-      const { unmount } = render(() => <View />);
-      expect(observerCount(store, "a")).toBe(1);
-      expect(observerCount(store, "b")).toBe(1);
-      expect(observerCount(store, "c")).toBe(1);
-
-      unmount();
-      expect(observerCount(store, "a")).toBe(0);
-      expect(observerCount(store, "b")).toBe(0);
-      expect(observerCount(store, "c")).toBe(0);
-    });
-  });
-
   describe("combined utilities", () => {
-    it("JSX tracking + obs all clean up together", () => {
+    it("JSX reads and a memo on separate stores clean up together", () => {
       const external = observable({ flag: true });
       const local = observable({ count: 0 });
 
       const View = () => {
-        const flag = obs(() => external.flag);
+        const flag = createMemo(() => external.flag);
         return (
           <span data-testid="v">
             {local.count}:{String(flag())}
@@ -300,8 +185,8 @@ describe("memory / component disposal", () => {
     });
   });
 
-  describe("double bridge — obs() + JSX on same property", () => {
-    it("same store property observed by both obs() and JSX, 2 observers exist, both clean up on unmount", () => {
+  describe("createMemo and JSX on the same property", () => {
+    it("releases both subscriptions on unmount", () => {
       const store = observable({ count: 0 });
       let observed = 0;
       let unobserved = 0;
@@ -309,7 +194,7 @@ describe("memory / component disposal", () => {
       onBecomeUnobserved(store, "count", () => { unobserved++; });
 
       const View = () => {
-        const count = obs(() => store.count);
+        const count = createMemo(() => store.count);
         return (
           <span data-testid="v">
             {store.count}:{String(count())}
@@ -320,13 +205,10 @@ describe("memory / component disposal", () => {
       const { unmount, getByTestId } = render(() => <View />);
       expect(getByTestId("v").textContent).toBe("0:0");
 
-      // JSX tracking creates ≥1 observer (Solid may create multiple internal nodes)
-      // obs() creates exactly 1 autorun — total > 1
       expect(observerCount(store, "count")).toBeGreaterThan(1);
       // onBecomeObserved fires once (0→≥1 transition), not per-observer
       expect(observed).toBeGreaterThanOrEqual(1);
 
-      // Both bridges propagate updates independently
       action(() => { store.count = 5; })();
       expect(getByTestId("v").textContent).toBe("5:5");
 
@@ -336,14 +218,14 @@ describe("memory / component disposal", () => {
       expect(unobserved).toBeGreaterThanOrEqual(1);
     });
 
-    it("same property via obs() + JSX — Show toggling cleans up both bridges", () => {
+    it("toggling Show cleans up both subscriptions", () => {
       const store = observable({ count: 0 });
       const [visible, setVisible] = createSignal(true);
       let unobserved = 0;
       onBecomeUnobserved(store, "count", () => { unobserved++; });
 
       const View = () => {
-        const count = obs(() => store.count);
+        const count = createMemo(() => store.count);
         return <span>{store.count}:{String(count())}</span>;
       };
 
@@ -366,7 +248,7 @@ describe("memory / component disposal", () => {
       expect(observerCount(store, "count")).toBe(0);
     });
 
-    it("double bridge on same property — mount/unmount cycles do not accumulate", () => {
+    it("mount/unmount cycles do not accumulate subscriptions", () => {
       const store = observable({ count: 0 });
       let observed = 0;
       let unobserved = 0;
@@ -374,7 +256,7 @@ describe("memory / component disposal", () => {
       onBecomeUnobserved(store, "count", () => { unobserved++; });
 
       const View = () => {
-        const count = obs(() => store.count);
+        const count = createMemo(() => store.count);
         return <span>{store.count}:{String(count())}</span>;
       };
 
