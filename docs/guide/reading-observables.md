@@ -67,3 +67,5 @@ By default, `createMemo` skips updates when the result stays equal. If you relie
 | --- | --- |
 | 1.x | `createMemo(read, undefined, { equals: false })` |
 | 2.x | `createMemo(read, { equals: false })` |
+
+Solid releases a component's subscriptions on unmount. Avoid calling [`disableObservableTracking()`](/api/disable-observable-tracking) in component cleanup. It stops MobX updates for **all Solid roots** sharing the same global object. After re-enabling, each computation resubscribes only when Solid runs it again.
