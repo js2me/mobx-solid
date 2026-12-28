@@ -1,5 +1,11 @@
 # mobx-solid
 
+## 1.0.0
+
+### Major Changes
+
+- [#13](https://github.com/js2me/mobx-solid/pull/13) [`f1043e3`](https://github.com/js2me/mobx-solid/commit/f1043e33f25851e151728b5f2b3745918fb36aca) Thanks [@js2me](https://github.com/js2me)! - Remove the deprecated `obs()` export. Call `enableObservableTracking()` once before rendering, then read MobX observables directly in JSX. Use Solid's `createMemo` when you need a cached accessor.
+
 ## 0.4.2
 
 ### Patch Changes
