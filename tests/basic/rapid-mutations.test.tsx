@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { observable, action } from "mobx";
+import { createMemo } from "solid-js";
 import { render, cleanup } from "@solidjs/testing-library";
 import { enableObservableTracking } from "../../src/enable-observable-tracking";
-import { obs } from "../../src/obs";
 
 describe("Rapid mutations without batching", () => {
   beforeEach(() => {
@@ -13,36 +13,14 @@ describe("Rapid mutations without batching", () => {
     cleanup();
   });
 
-  it("sequential action() calls — each step correctly reflected in DOM via obs()", () => {
-    const store = observable({ step: 0 });
-
-    const Counter = () => {
-      const step = obs(() => store.step);
-      return <span data-testid="step">{step()}</span>;
-    };
-
-    const { getByTestId } = render(() => <Counter />);
-    expect(getByTestId("step").textContent).toBe("0");
-
-    for (let i = 1; i <= 20; i++) {
-      action(() => { store.step = i; })();
-      expect(getByTestId("step").textContent).toBe(String(i));
-    }
-  });
-
   it("sequential action() on different fields — no stale state, each field current", () => {
     const store = observable({ a: 0, b: 0, c: 0 });
 
-    const View = () => {
-      const a = obs(() => store.a);
-      const b = obs(() => store.b);
-      const c = obs(() => store.c);
-      return (
-        <span data-testid="v">
-          {a()}:{b()}:{c()}
-        </span>
-      );
-    };
+    const View = () => (
+      <span data-testid="v">
+        {store.a}:{store.b}:{store.c}
+      </span>
+    );
 
     const { getByTestId } = render(() => <View />);
     expect(getByTestId("v").textContent).toBe("0:0:0");
@@ -85,15 +63,11 @@ describe("Rapid mutations without batching", () => {
   it("rapid mutations — alternating fields, no cross-contamination", () => {
     const store = observable({ x: "X0", y: "Y0" });
 
-    const View = () => {
-      const x = obs(() => store.x);
-      const y = obs(() => store.y);
-      return (
-        <span data-testid="v">
-          {x()}|{y()}
-        </span>
-      );
-    };
+    const View = () => (
+      <span data-testid="v">
+        {store.x}|{store.y}
+      </span>
+    );
 
     const { getByTestId } = render(() => <View />);
     expect(getByTestId("v").textContent).toBe("X0|Y0");
@@ -124,16 +98,13 @@ describe("Rapid mutations without batching", () => {
       items: ["a", "b", "c", "d", "e"],
     });
 
-    const View = () => {
-      const items = obs(() => store.items);
-      return (
-        <ul data-testid="list">
-          {items().map((item, i) => (
-            <li data-testid={`item-${i}`}>{item}</li>
-          ))}
-        </ul>
-      );
-    };
+    const View = () => (
+      <ul data-testid="list">
+        {store.items.map((item, i) => (
+          <li data-testid={`item-${i}`}>{item}</li>
+        ))}
+      </ul>
+    );
 
     const { getByTestId, queryByTestId } = render(() => <View />);
     expect(getByTestId("item-0").textContent).toBe("a");
@@ -152,12 +123,12 @@ describe("Rapid mutations without batching", () => {
     expect(getByTestId("item-3").textContent).toBe("f");
   });
 
-  it("rapid mutations — obs() accessor reads are always current, never stale", () => {
+  it("rapid mutations — memo and DOM reflect the latest value", () => {
     const store = observable({ value: 0 });
 
     let accessor!: () => number;
     const Comp = () => {
-      accessor = obs(() => store.value);
+      accessor = createMemo(() => store.value);
       return <span data-testid="v">{accessor()}</span>;
     };
 
@@ -171,11 +142,11 @@ describe("Rapid mutations without batching", () => {
     }
   });
 
-  it("rapid mutations — double bridge (obs + JSX) both stay current", () => {
+  it("rapid mutations — a memo and a direct JSX read stay in sync", () => {
     const store = observable({ count: 0 });
 
     const View = () => {
-      const count = obs(() => store.count);
+      const count = createMemo(() => store.count);
       return (
         <span data-testid="v">
           {store.count}:{count()}

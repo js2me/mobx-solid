@@ -8,10 +8,9 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { observable, action, onBecomeUnobserved } from "mobx";
-import { sharedConfig } from "solid-js";
+import { createMemo, sharedConfig } from "solid-js";
 import { hydrate } from "solid-js/web";
 import { enableObservableTracking } from "../../src/enable-observable-tracking";
-import { obs } from "../../src/obs";
 import { observerCount } from "../basic/helpers";
 
 function resetHydrationRuntime() {
@@ -28,7 +27,7 @@ function resetHydrationRuntime() {
 
 function hydrateInto(
   html: string,
-  renderFn: () => unknown,
+  renderFn: Parameters<typeof hydrate>[0],
 ): { root: HTMLElement; dispose: () => void } {
   resetHydrationRuntime();
 
@@ -36,7 +35,7 @@ function hydrateInto(
   root.innerHTML = html;
   document.body.appendChild(root);
 
-  const dispose = hydrate(renderFn as () => void, root);
+  const dispose = hydrate(renderFn, root);
 
   return {
     root,
@@ -86,29 +85,6 @@ describe("scenario: real hydration (SSR markup → hydrate)", () => {
     expect(el.textContent).toBe("42");
   });
 
-  it("obs updates DOM after hydrate", () => {
-    const store = observable({ count: 5 });
-
-    const Counter = () => {
-      const count = obs(() => store.count);
-      return <span data-testid="count">{count()}</span>;
-    };
-
-    const { root, dispose } = hydrateInto(
-      `<span data-hk="00" data-testid="count">5</span>`,
-      () => <Counter />,
-    );
-    disposers.push(dispose);
-
-    const el = root.querySelector("[data-testid=count]")!;
-    expect(el.textContent).toBe("5");
-
-    action(() => {
-      store.count = 9;
-    })();
-    expect(el.textContent).toBe("9");
-  });
-
   it("shared store stays reactive across two hydrated roots", () => {
     const store = observable({ value: "a" });
 
@@ -154,15 +130,15 @@ describe("scenario: real hydration (SSR markup → hydrate)", () => {
     expect(observerCount(store, "count")).toBe(0);
   });
 
-  describe("obs() hydration", () => {
-    it("obs() autorun is cleaned up when hydrated tree is disposed", () => {
+  describe("hydrating Solid memos", () => {
+    it("releases the memo subscription when the hydrated tree is disposed", () => {
       const store = observable({ count: 0 });
       let unobserved = 0;
 
       onBecomeUnobserved(store, "count", () => { unobserved++; });
 
       const Counter = () => {
-        const count = obs(() => store.count);
+        const count = createMemo(() => store.count);
         return <span data-testid="count">{count()}</span>;
       };
 
@@ -181,7 +157,7 @@ describe("scenario: real hydration (SSR markup → hydrate)", () => {
       expect(unobserved).toBe(1);
     });
 
-    it("obs() hydrate with computed value", () => {
+    it("updates a memo reading a MobX computed value", () => {
       const store = observable({
         items: [1, 2, 3],
         get total() {
@@ -190,7 +166,7 @@ describe("scenario: real hydration (SSR markup → hydrate)", () => {
       });
 
       const Total = () => {
-        const total = obs(() => store.total);
+        const total = createMemo(() => store.total);
         return <span data-testid="total">{total()}</span>;
       };
 

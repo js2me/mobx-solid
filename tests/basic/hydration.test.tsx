@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { observable, action } from "mobx";
 import { render, cleanup } from "@solidjs/testing-library";
 import { enableObservableTracking } from "../../src/enable-observable-tracking";
-import { obs } from "../../src/obs";
 
 describe("Hydration — client-side reactivity after SSR", () => {
   beforeEach(() => {
@@ -23,21 +22,6 @@ describe("Hydration — client-side reactivity after SSR", () => {
 
     action(() => { store.count = 42; })();
     expect(getByTestId("count").textContent).toBe("42");
-  });
-
-  it("obs works on client side after SSR concept", async () => {
-    const store = observable({ count: 10 });
-
-    const Counter = () => {
-      const count = obs(() => store.count);
-      return <span data-testid="count">{count()}</span>;
-    };
-
-    const { getByTestId } = render(() => <Counter />);
-    expect(getByTestId("count").textContent).toBe("10");
-
-    action(() => { store.count = 20; })();
-    expect(getByTestId("count").textContent).toBe("20");
   });
 
   it("shared MobX store updates across multiple components on client", async () => {

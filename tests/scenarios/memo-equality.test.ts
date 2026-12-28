@@ -1,24 +1,21 @@
-/**
- * Critical: obs() creates a Solid signal with `equals: false`,
- * so when the MobX autorun re-runs with the same returned value,
- * Solid dependents still re-evaluate.
- */
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect } from "vitest";
 import { observable, action } from "mobx";
-import { createEffect, createRoot } from "solid-js";
-import { obs } from "../../src/obs";
+import { createEffect, createMemo, createRoot } from "solid-js";
+import { enableObservableTracking } from "../../src";
 
-describe("scenario: obs equals: false", () => {
-  it("re-notifies Solid when autorun re-runs with the same primitive", () => {
+describe("Solid memos with equals: false", () => {
+  beforeEach(enableObservableTracking);
+
+  it("re-notifies Solid when memo re-runs with the same primitive", () => {
     const store = observable({ value: 1, tick: 0 });
     const ticks: number[] = [];
 
     const dispose = createRoot((d) => {
-      // Changing `tick` re-runs autorun while `value` stays the same.
-      const value = obs(() => {
+      // Changing `tick` re-runs memo while `value` stays the same.
+      const value = createMemo(() => {
         void store.tick;
         return store.value;
-      });
+      }, undefined, { equals: false });
       createEffect(() => {
         ticks.push(value());
       });
@@ -40,16 +37,16 @@ describe("scenario: obs equals: false", () => {
     dispose();
   });
 
-  it("re-notifies Solid when autorun re-runs with the same object reference", () => {
+  it("re-notifies Solid when memo re-runs with the same object reference", () => {
     const shared = { id: 1 };
     const store = observable({ item: shared, tick: 0 });
     const ticks: Array<{ id: number }> = [];
 
     const dispose = createRoot((d) => {
-      const item = obs(() => {
+      const item = createMemo(() => {
         void store.tick;
         return store.item;
-      });
+      }, undefined, { equals: false });
       createEffect(() => {
         ticks.push(item());
       });

@@ -13,9 +13,6 @@ export default defineConfig({
     { text: "Guide", link: "/introduction/getting-started" },
     { text: "API", link: "/api/enable-observable-tracking" },
   ],
-  banners: [
-    { paths: '/', message: 'The API is still evolving — breaking changes are possible before the first stable release.', type: 'warning'}
-  ],
   sidebar: {
     "/": [
       {
@@ -49,7 +46,6 @@ export default defineConfig({
             text: "disableObservableTracking",
             link: "/api/disable-observable-tracking",
           },
-          { text: "obs", link: "/api/obs" },
         ],
       },
     ],
