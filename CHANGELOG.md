@@ -1,5 +1,11 @@
 # mobx-solid
 
+## 0.4.2
+
+### Patch Changes
+
+- [#14](https://github.com/js2me/mobx-solid/pull/14) [`c8f0c48`](https://github.com/js2me/mobx-solid/commit/c8f0c48c76c3a1c2f3375312e19a0e5bc4764a98) Thanks [@js2me](https://github.com/js2me)! - Bundle the public declarations so TypeScript preserves the exported signatures with `node16` and `nodenext` module resolution, including when `skipLibCheck` is enabled.
+
 ## 0.4.1
 
 ### Patch Changes
