@@ -40,7 +40,7 @@ Do not read them once in the component body and reuse the snapshot later unless 
 
 ## Migrating from `obs()` {#migrating-from-obs}
 
-Version 0.5 removes `obs()`. Call [`enableObservableTracking()`](/api/enable-observable-tracking) once at the app entry point before rendering. Remove the `obs` import and read the observable in JSX.
+Version 1.0 removes `obs()`. Call [`enableObservableTracking()`](/api/enable-observable-tracking) once at the app entry point before rendering. Remove the `obs` import and read the observable in JSX.
 
 ```diff
  function Counter() {

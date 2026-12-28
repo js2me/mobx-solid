@@ -60,7 +60,7 @@ render(() => <Counter />, document.getElementById("app")!);
 | Track MobX everywhere in Solid (recommended) | [`enableObservableTracking()`](/api/enable-observable-tracking) |
 | Turn the bridge off (SSR cleanup, tests) | [`disableObservableTracking()`](/api/disable-observable-tracking) |
 
-Upgrading from 0.4? See [Migrating from `obs()`](/guide/reading-observables#migrating-from-obs).
+Upgrading to 1.0? See [Migrating from `obs()`](/guide/reading-observables#migrating-from-obs).
 
 ## Next steps
 
