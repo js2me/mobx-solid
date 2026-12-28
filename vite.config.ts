@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [
     solidPlugin(),
     dts({
-      insertTypesEntry: true,
+      rollupTypes: true,
       tsconfigPath: "./tsconfig.build.json",
     }),
   ],
